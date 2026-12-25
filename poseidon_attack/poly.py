@@ -41,15 +41,35 @@ def pscalar(a, c, p=P):
     return _trim([(x * c) % p for x in a])
 
 
-def pmul(a, b, p=P):
-    if not a or not b:
-        return []
+def _pmul_schoolbook(a, b, p):
     res = [0] * (len(a) + len(b) - 1)
     for i, ai in enumerate(a):
         if ai:
             for j, bj in enumerate(b):
-                res[i + j] = (res[i + j] + ai * bj) % p
-    return _trim(res)
+                res[i + j] += ai * bj
+    return _trim([c % p for c in res])
+
+
+def _pmul_kronecker(a, b, p):
+    """Kronecker substitution: pack each polynomial into one integer with a slot wide enough
+    for any coefficient of the exact product, multiply the two integers with CPython's
+    subquadratic bigint multiplication, and read the slots back."""
+    n = min(len(a), len(b))
+    slot = (2 * (p - 1).bit_length() + n.bit_length() + 7) // 8      # bytes per coefficient
+    pa = int.from_bytes(b"".join((c % p).to_bytes(slot, "little") for c in a), "little")
+    pb = int.from_bytes(b"".join((c % p).to_bytes(slot, "little") for c in b), "little")
+    nres = len(a) + len(b) - 1
+    raw = (pa * pb).to_bytes(nres * slot, "little")
+    frm = int.from_bytes
+    return _trim([frm(raw[i:i + slot], "little") % p for i in range(0, nres * slot, slot)])
+
+
+def pmul(a, b, p=P):
+    if not a or not b:
+        return []
+    if min(len(a), len(b)) < 32:
+        return _pmul_schoolbook(a, b, p)
+    return _pmul_kronecker(a, b, p)
 
 
 def pdivmod(a, b, p=P):

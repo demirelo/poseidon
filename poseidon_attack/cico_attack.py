@@ -38,7 +38,7 @@ def _sbox_poly(f, alpha, p):
     return out
 
 
-def _mds_poly(state, mds, p):
+def _mds_poly_reference(state, mds, p):
     t = len(state)
     out = []
     for i in range(t):
@@ -48,6 +48,29 @@ def _mds_poly(state, mds, p):
             if state[j]:
                 acc = pl.padd(acc, pl.pscalar(state[j], row[j], p), p)
         out.append(acc)
+    return out
+
+
+def _mds_poly(state, mds, p):
+    """Same result as _mds_poly_reference. Each polynomial is packed once into an integer
+    (Kronecker substitution); a row of the MDS product is then t small-by-big integer products,
+    and the coefficients are read back and reduced once."""
+    n = max((len(f) for f in state), default=0)
+    if n == 0:
+        return [[] for _ in mds]
+    t = len(state)
+    slot = (2 * (p - 1).bit_length() + t.bit_length() + 7) // 8
+    frm = int.from_bytes
+    packed = [frm(b"".join((c % p).to_bytes(slot, "little") for c in f), "little")
+              for f in state]
+    out = []
+    for row in mds:
+        acc = 0
+        for c, v in zip(row, packed):
+            if v:
+                acc += (c % p) * v
+        raw = acc.to_bytes(n * slot, "little")
+        out.append(pl._trim([frm(raw[k:k + slot], "little") % p for k in range(0, n * slot, slot)]))
     return out
 
 

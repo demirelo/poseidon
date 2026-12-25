@@ -154,6 +154,28 @@ for _ in range(40):
         break
 check("interpolate recovers the polynomial", okint)
 
+# --- fast multiply paths ------------------------------------------------------
+print("5. Kronecker pmul and packed MDS layer match the schoolbook references")
+from poseidon_attack import cico_attack as ca  # noqa: E402
+okkr = True
+for _ in range(60):
+    for p in (P, 7, 2**61 - 1):
+        a = [random.randrange(p) for _ in range(random.randint(32, 400))]
+        b = [random.randrange(p) for _ in range(random.randint(32, 400))]
+        if random.random() < 0.2:
+            a, b = [p - 1] * len(a), [p - 1] * len(b)
+        if pl.pmul(a, b, p) != pl._pmul_schoolbook(a, b, p):
+            okkr = False
+check("Kronecker pmul == schoolbook pmul (deg 31..399, three primes)", okkr)
+okmds = True
+for _ in range(200):
+    t = random.choice([3, 4, 8, 16, 24])
+    mds = [[random.randrange(P) for _ in range(t)] for _ in range(t)]
+    st = [rpoly(60, P) if random.random() > 0.1 else [] for _ in range(t)]
+    if ca._mds_poly(st, mds, P) != ca._mds_poly_reference(st, mds, P):
+        okmds = False
+check("packed MDS layer == per-coefficient MDS layer", okmds)
+
 passed = sum(_checks)
 print(f"\n=== {passed}/{len(_checks)} checks passed ===")
 sys.exit(0 if passed == len(_checks) else 1)
